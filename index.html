@@ -99,7 +99,7 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
     {key:'techno', name:'Technologie'},
     {key:'arts', name:'Arts plastiques'},
     {key:'musique', name:'Éducation musicale'},
-    {key:'physique', name:'Sciences physiques'},
+    {key:'physique', name:'Physique-chimie'},
     {key:'svt', name:'SVT'},
   ];
 
@@ -193,6 +193,8 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
     techno:40,
     musique:32,
     arts:41,
+    physique:65,
+    svt:35,
   };
   const baselineDone = {
     maths:37,
@@ -203,6 +205,22 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
     techno:24,
     musique:20,
     arts:6,
+    physique:6, // Les six séances de l'U1 sont déjà terminées.
+    svt:0,
+  };
+
+  // Décompte annuel : cours séparés des devoirs, un devoir partagé n'est compté qu'une fois.
+  const scienceUnits = {
+    svt:[
+      [3,''],[3,'Devoir 2 · U1 + U2'],[3,''],[3,'Devoir 4 · U3 + U4'],
+      [3,''],[2,'Devoir 6 · U5 + U6 · en ligne'],[4,''],[3,'Devoir 8 · U7 + U8'],
+      [3,''],[3,'Devoir 10 · U9 + U10 · en ligne'],
+    ],
+    physique:[
+      [6,'Devoir 1'],[6,''],[6,'Devoir 3 · U2 + U3 · en ligne'],[6,''],
+      [6,'Devoir 5 · U4 + U5'],[6,''],[6,'Devoir 7 · U6 + U7'],[6,''],
+      [6,'Devoir 9 · U8 + U9 · en ligne'],[6,''],
+    ],
   };
 
   const courses = {
@@ -227,7 +245,13 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
   function loadJSON(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||'null');return v ?? fallback}catch{return fallback}}
   function saveJSON(key,val){try{localStorage.setItem(key,JSON.stringify(val))}catch{}}
   function progressKey(week){return `${STORAGE_PREFIX}-week-${week}`}
-  function loadWeekProgress(week){return loadJSON(progressKey(week),{})}
+  function loadWeekProgress(week){
+    const saved=loadJSON(progressKey(week),{});
+    // Confirmation parentale : Physique-chimie U1 (6 séances + devoir 1) terminée.
+    // Le devoir du vendredi S50 est pré-coché, sauf si l'élève l'a explicitement décoché.
+    if(week===50 && !Object.prototype.hasOwnProperty.call(saved,'4-1'))return {...saved,'4-1':true};
+    return saved;
+  }
   function taskWeight(detail){const m=String(detail).match(/\((\d+)\s*séances?\)/i);return m?Number(m[1]):1}
   function weekStats(week){const groups=liveWeeks[week].groups;const saved=loadWeekProgress(week);let total=0,done=0;groups.forEach((g,d)=>g.items.forEach((item,i)=>{const w=taskWeight(item[2]);total+=w;if(saved[`${d}-${i}`])done+=w}));return {total,done,pct:total?Math.round(done/total*100):0,complete:total>0&&done===total}}
   function activeWeek(){for(const w of [48,49,50,51]){if(!weekStats(w).complete)return w}return 51}
@@ -345,9 +369,23 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
   }
   function renderProgression(){
     const added=checkedCountsBySubject();
-    content.innerHTML=`<div class="section-head"><div><h2>Ma progression annuelle</h2><p>Les unités déjà terminées avant la semaine 48 sont intégrées dans le point de départ.</p></div></div><div class="progress-grid">${subjects.map(s=>{if(!annualTotals[s.key])return `<article class="progress-card"><div class="progress-card-head"><span class="subject-icon">${subjectIcon(s.key)}</span><div><strong>${s.name}</strong><span>Progression annuelle à configurer lors de l’ajout des cours</span></div><b class="progress-number">—</b></div><div class="progress-track"><span style="width:0"></span></div><div class="progress-foot">SVT et Sciences physiques seront intégrées dès réception de leur programme.</div></article>`;const done=Math.min(annualTotals[s.key],(baselineDone[s.key]||0)+(added[s.key]||0));const pct=Math.round(done/annualTotals[s.key]*100);return `<article class="progress-card"><div class="progress-card-head"><span class="subject-icon">${subjectIcon(s.key)}</span><div><strong>${s.name}</strong><span>${done} / ${annualTotals[s.key]} activités comptabilisées</span></div><b class="progress-number">${pct}%</b></div><div class="progress-track"><span style="width:${pct}%"></span></div><div class="progress-foot">Mise à jour automatique avec les cases cochées du planning.</div></article>`}).join('')}</div>`;
+    const cards=subjects.map(s=>{
+      const done=Math.min(annualTotals[s.key],(baselineDone[s.key]||0)+(added[s.key]||0));
+      const pct=Math.round(done/annualTotals[s.key]*100);
+      const detail=s.key==='physique'?'U1 terminée : 6 cours + devoir 1. Les autres séances suivront les coches du planning.':s.key==='svt'?'10 unités : 30 séances + 5 devoirs, dont les devoirs 6 et 10 en ligne.':'Mise à jour automatique avec les cases cochées du planning.';
+      return `<article class="progress-card"><div class="progress-card-head"><span class="subject-icon">${subjectIcon(s.key)}</span><div><strong>${s.name}</strong><span>${done} / ${annualTotals[s.key]} activités comptabilisées</span></div><b class="progress-number">${pct}%</b></div><div class="progress-track"><span style="width:${pct}%"></span></div><div class="progress-foot">${detail}</div></article>`;
+    }).join('');
+    const scienceDetails=['svt','physique'].map(key=>{
+      const heading=key==='svt'?'SVT':'Physique-chimie';
+      const rows=scienceUnits[key].map((entry,i)=>{
+        const evaluation=entry[1]||'—';
+        const status=key==='physique'&&i===0?'✓ Terminée':'—';
+        return `<tr><td>U${i+1}</td><td>${entry[0]}</td><td>${evaluation}</td><td>${status}</td></tr>`;
+      }).join('');
+      return `<details class="archive-plans"><summary><strong>${heading}</strong> · ${annualTotals[key]} activités sur 10 unités — voir les séances et devoirs</summary><table class="annual-table"><thead><tr><th>Unité</th><th>Séances de cours</th><th>Devoir</th><th>État confirmé</th></tr></thead><tbody>${rows}</tbody></table></details>`;
+    }).join('');
+    content.innerHTML=`<div class="section-head"><div><h2>Ma progression annuelle</h2><p>Les activités déjà achevées avant ces plannings sont prises en compte. Les nouvelles cases cochées font évoluer la progression.</p></div></div><div class="progress-grid">${cards}</div><section class="archive-plans"><div class="section-head"><div><h2>Programme SVT et physique-chimie</h2><p>Détail des 10 unités et de leurs évaluations, devoirs communs comptés une seule fois.</p></div></div>${scienceDetails}</section>`;
   }
-
   function gradeKey(){return `${STORAGE_PREFIX}-grades`}
   function grades(){return loadJSON(gradeKey(),[])}
   function saveGrades(list){saveJSON(gradeKey(),list)}
