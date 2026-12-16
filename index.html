@@ -106,6 +106,7 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
     {key:'musique', name:'Éducation musicale'},
     {key:'physique', name:'Physique-chimie'},
     {key:'svt', name:'SVT'},
+    {key:'epi', name:'Enseignements pratiques interdisciplinaires'},
   ];
 
   const week48 = [
@@ -200,11 +201,12 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
     arts:41,
     physique:65,
     svt:35,
+    epi:6, // Provisoirement : 5 unités comptées chacune comme un repère + 1 devoir.
   };
   // Totaux du programme annuel (devoirs écrits et évaluations en ligne).
   const annualAssignmentTotals = {
     francais:10, maths:10, histoire:10, anglais:10, espagnol:8,
-    techno:5, arts:6, musique:5, physique:5, svt:5,
+    techno:5, arts:6, musique:5, physique:5, svt:5, epi:1,
   };
   const baselineDone = {
     maths:37,
@@ -217,6 +219,7 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
     arts:6,
     physique:6, // Les six séances de l'U1 sont déjà terminées.
     svt:0,
+    epi:0,
   };
 
   // Décompte annuel : cours séparés des devoirs, un devoir partagé n'est compté qu'une fois.
@@ -292,6 +295,7 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
     else if(key==='musique') mark=`<path d="M33 28v22M33 31l17-5v19" ${stroke}/><circle cx="27" cy="52" r="6" ${fill}/><circle cx="45" cy="47" r="6" ${fill}/>`;
     else if(key==='physique') mark=`<ellipse cx="36" cy="40" rx="20" ry="8" ${stroke}/><ellipse cx="36" cy="40" rx="20" ry="8" transform="rotate(60 36 40)" ${stroke}/><ellipse cx="36" cy="40" rx="20" ry="8" transform="rotate(120 36 40)" ${stroke}/><circle cx="36" cy="40" r="4" ${fill}/>`;
     else if(key==='svt') mark=`<path d="M19 49c6-22 22-29 35-22-2 18-15 28-32 27 8-9 16-14 25-18" ${stroke}/>`;
+    else if(key==='epi') mark=`<text x="36" y="46" text-anchor="middle" font-size="17" font-weight="900" ${fill}>EPI</text>`;
     else mark=`<text x="36" y="46" text-anchor="middle" font-size="18" font-weight="900" ${fill}>${esc(key.slice(0,2).toUpperCase())}</text>`;
     return commonStart+bg+mark+end;
   }
@@ -355,7 +359,7 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
   }
 
   function renderSubjects(){
-    content.innerHTML=`<div class="section-head"><div><h2>Mes matières</h2><p>Chaque matière a son repère origami. Les unités terminées restent en archive.</p></div></div><div class="subject-grid">${subjects.map(s=>{const c=courses[s.key];const line=c?c.line:(s.key==='svt'||s.key==='physique'?'Cours à ajouter prochainement':'Cours à ajouter au fur et à mesure');return `<button class="subject-card" data-subject="${s.key}"><span class="subject-icon">${subjectIcon(s.key)}</span><strong>${s.name}</strong><small>${line}</small><span class="state ${c?'':'soon'}">${c?'Cours disponibles':'À compléter'}</span></button>`}).join('')}</div>`;
+    content.innerHTML=`<div class="section-head"><div><h2>Mes matières</h2><p>Chaque matière a son repère origami. Les unités terminées restent en archive.</p></div></div><div class="subject-grid">${subjects.map(s=>{const c=courses[s.key];const line=s.key==='epi'?'5 unités · 1 devoir à rendre':c?c.line:(s.key==='svt'||s.key==='physique'?'Cours à ajouter prochainement':'Cours à ajouter au fur et à mesure');return `<button class="subject-card" data-subject="${s.key}"><span class="subject-icon">${subjectIcon(s.key)}</span><strong>${s.name}</strong><small>${line}</small><span class="state ${c?'':'soon'}">${c?'Cours disponibles':'À compléter'}</span></button>`}).join('')}</div>`;
     content.querySelectorAll('[data-subject]').forEach(b=>b.addEventListener('click',()=>renderSubject(b.dataset.subject)));
   }
   function renderSubject(key){
@@ -366,6 +370,8 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
       body='<div class="course-actions"><button class="soft-btn" id="backSubjects">← Toutes les matières</button></div><p>Retrouve les définitions, les méthodes et les formules du collège par mot-clé ou par ordre alphabétique.</p><div class="lesson-links"><a class="primary-btn lesson-open" href="./memo-maths.html" target="_blank" rel="noopener">Mon mémo de maths · 6e à 3e ↗</a></div>';
     } else if(key==='francais'){
       body="<div class=\"course-actions\"><button class=\"soft-btn\" id=\"backSubjects\">← Toutes les matières</button></div><p style=\"color:var(--muted);font-size:13px;margin:10px 0\">8 séances illustrées, cartes mémoire, 24 questions de quiz et une préparation au devoir. Progression conservée sur cet appareil.</p><div class=\"lesson-links\"><a class=\"primary-btn lesson-open\" href=\"./francais-u4-scapin.html#intro\" target=\"_blank\" rel=\"noopener\">🎭 Découvrir les personnages ↗</a><a class=\"primary-btn lesson-open\" href=\"./francais-u4-scapin.html#s1\" target=\"_blank\" rel=\"noopener\">Séance 1 · Père et fils · les retrouvailles ↗</a><a class=\"primary-btn lesson-open\" href=\"./francais-u4-scapin.html#s2\" target=\"_blank\" rel=\"noopener\">Séance 2 · À la rencontre de Scapin ↗</a><a class=\"primary-btn lesson-open\" href=\"./francais-u4-scapin.html#s3\" target=\"_blank\" rel=\"noopener\">Séance 3 · Scapin metteur en scène ↗</a><a class=\"primary-btn lesson-open\" href=\"./francais-u4-scapin.html#s4\" target=\"_blank\" rel=\"noopener\">Séance 4 · Scapin et ses maîtres ↗</a><a class=\"primary-btn lesson-open\" href=\"./francais-u4-scapin.html#s5\" target=\"_blank\" rel=\"noopener\">Séance 5 · Argante le crédule ↗</a><a class=\"primary-btn lesson-open\" href=\"./francais-u4-scapin.html#s6\" target=\"_blank\" rel=\"noopener\">Séance 6 · Ordonner au subjonctif ↗</a><a class=\"primary-btn lesson-open\" href=\"./francais-u4-scapin.html#s7\" target=\"_blank\" rel=\"noopener\">Séance 7 · Le valet rusé est démasqué ↗</a><a class=\"primary-btn lesson-open\" href=\"./francais-u4-scapin.html#s8\" target=\"_blank\" rel=\"noopener\">Séance 8 · Qui a le dernier mot ? ↗</a><a class=\"primary-btn lesson-open\" href=\"./francais-u4-scapin.html#devoir\" target=\"_blank\" rel=\"noopener\">📝 Préparer le devoir 4 ↗</a></div>";
+    } else if(key==='epi'){
+      body=`<div class="course-actions"><button class="soft-btn" id="backSubjects">← Toutes les matières</button></div><div class="archive-plans"><table class="annual-table"><thead><tr><th>Programme</th><th>Type</th></tr></thead><tbody>${[1,2,3,4,5].map(i=>`<tr><td>Unité ${i}</td><td>Cours à ajouter</td></tr>`).join('')}<tr><td>Devoir</td><td>À rendre</td></tr></tbody></table></div>`;
     } else if(c && list.length){
       body=`<div class="course-actions"><button class="soft-btn" id="backSubjects">← Toutes les matières</button></div>
       <div class="lesson-links">${list.map((l,i)=>`<button class="primary-btn lesson-open" data-open-course="${i}">${esc(l.title)} ↗</button>`).join('')}</div>
@@ -373,7 +379,7 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
     } else {
       body=`<p>Cette matière est prête à recevoir ses cours. Pour l’instant, aucun cours interactif n’est ajouté.</p><div class="course-actions"><button class="soft-btn" id="backSubjects">← Toutes les matières</button></div>`;
     }
-    content.innerHTML=`<section class="course-panel"><div class="course-title"><span class="subject-icon">${subjectIcon(key)}</span><div><h2>${s.name}</h2><p>${c?c.line:'Espace prêt pour les prochains cours'}</p></div></div>${body}</section>`;
+    content.innerHTML=`<section class="course-panel"><div class="course-title"><span class="subject-icon">${subjectIcon(key)}</span><div><h2>${s.name}</h2><p>${key==='epi'?'5 unités · 1 devoir à rendre':c?c.line:'Espace prêt pour les prochains cours'}</p></div></div>${body}</section>`;
     content.querySelector('#backSubjects')?.addEventListener('click',()=>{title.textContent='Mes matières';renderSubjects()});
     content.querySelectorAll('[data-open-course]').forEach(b=>b.addEventListener('click',()=>openEmbeddedCourse(key,Number(b.dataset.openCourse))));
   }
@@ -409,7 +415,7 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
     const annual=updateAnnualNav();
     const cards=subjects.map(s=>{
       const {done,pct}=annual.bySubject[s.key];
-      const detail=s.key==='physique'?'U1 terminée : 6 cours + devoir 1. Les autres séances suivront les coches du planning.':s.key==='svt'?'10 unités : 30 séances + 5 devoirs, dont les devoirs 6 et 10 en ligne.':'Mise à jour automatique avec les cases cochées du planning.';
+      const detail=s.key==='physique'?'U1 terminée : 6 cours + devoir 1. Les autres séances suivront les coches du planning.':s.key==='svt'?'10 unités : 30 séances + 5 devoirs, dont les devoirs 6 et 10 en ligne.':s.key==='epi'?'5 unités et 1 devoir. Décompte provisoire : une unité entière = un repère, en attendant le détail des séances.':'Mise à jour automatique avec les cases cochées du planning.';
       return `<article class="progress-card"><div class="progress-card-head"><span class="subject-icon">${subjectIcon(s.key)}</span><div><strong>${s.name}</strong><span>${done} / ${annualTotals[s.key]} activités comptabilisées</span></div><b class="progress-number">${pct}%</b></div><div class="progress-track"><span style="width:${pct}%"></span></div><div class="progress-foot">${detail}</div></article>`;
     }).join('');
     const scienceDetails=['svt','physique'].map(key=>{
