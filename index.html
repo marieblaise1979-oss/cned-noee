@@ -62,7 +62,7 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
         <button class="nav-card" data-view="matieres"><span class="nav-icon" data-menu-icon="matieres"></span><span><strong>Mes matières</strong><small>Cours et unités</small></span></button>
         <a class="nav-card" href="./memo-maths.html" target="_blank" rel="noopener" style="text-decoration:none"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none"><rect x="7" y="7" width="50" height="50" rx="13" fill="#eaf7ff" stroke="#75bfe5"/><path d="M43 18H22l11 14-11 14h21" stroke="#0f5f9c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><strong>Mémo Maths</strong><small>Les essentiels du collège</small></span></a>
         <button class="nav-card" data-view="progression"><span class="nav-icon" data-menu-icon="progression"></span><span><strong>Ma progression annuelle</strong><small class="annual-nav-value" id="annualNavValue">Calcul en cours…</small><span class="annual-nav-track" aria-hidden="true"><span id="annualNavTrack"></span></span></span></button>
-        <button class="nav-card" data-view="notes"><span class="nav-icon" data-menu-icon="notes"></span><span><strong>Mes notes</strong><small>Trimestres et moyenne</small></span></button>
+        <button class="nav-card" data-view="notes"><span class="nav-icon" data-menu-icon="notes"></span><span><strong>Mes notes</strong><small>Semestres et moyenne</small></span></button>
       </nav>
       <div class="year-box">
         <span>Année scolaire</span>
@@ -262,7 +262,9 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
   let currentView='planning';
   let viewedWeek=activeWeek();
   let selectedSubject=null;
-  let selectedTerm=1;
+  // Le premier semestre se termine le 15 janvier 2027 inclus.
+  const semester2Start = new Date('2027-01-16T00:00:00+01:00');
+  let selectedSemester=Date.now()<semester2Start.getTime()?1:2;
 
   function foldBase(label,accent='#23a7df'){
     return `<svg viewBox="0 0 72 72" aria-hidden="true"><defs><linearGradient id="g${label}" x1="0" x2="1"><stop offset="0" stop-color="#073763"/><stop offset=".55" stop-color="#167bb8"/><stop offset="1" stop-color="${accent}"/></linearGradient></defs><polygon points="8,20 36,6 64,20 58,56 36,67 13,55" fill="url(#g${label})"/><polygon points="8,20 36,30 36,6" fill="#2b9ed2" opacity=".75"/><polygon points="64,20 36,30 36,6" fill="#73cbed" opacity=".75"/><polygon points="13,55 36,30 36,67" fill="#0b4f83" opacity=".85"/></svg>`;
@@ -416,24 +418,37 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
     content.innerHTML=`${annualOverview(annual)}<div class="section-head"><div><h2>Ma progression annuelle</h2><p>Les activités déjà achevées avant ces plannings sont prises en compte. Les nouvelles cases cochées font évoluer la progression.</p></div></div><div class="progress-grid">${cards}</div><section class="archive-plans"><div class="section-head"><div><h2>Programme SVT et physique-chimie</h2><p>Détail des 10 unités et de leurs évaluations, devoirs communs comptés une seule fois.</p></div></div>${scienceDetails}</section>`;
   }
   function gradeKey(){return `${STORAGE_PREFIX}-grades`}
-  function grades(){return loadJSON(gradeKey(),[])}
+  function grades(){
+    const stored=loadJSON(gradeKey(),[]);
+    if(!Array.isArray(stored))return [];
+    // Les anciennes notes (term, sans semester) entrent toutes au semestre 1.
+    // Les nouvelles notes utilisent semester afin que la migration reste idempotente.
+    let migrated=false;
+    const list=stored.map(g=>{
+      if(g.semester===1||g.semester===2)return g;
+      migrated=true;
+      return {...g,term:1,semester:1};
+    });
+    if(migrated)saveGrades(list);
+    return list;
+  }
   function saveGrades(list){saveJSON(gradeKey(),list)}
   function avg(nums){return nums.length?nums.reduce((a,b)=>a+b,0)/nums.length:null}
   function fmt(n){return n===null?'—':n.toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:2})}
-  function subjectAverage(list,key,term){return avg(list.filter(g=>g.subject===key&&g.term===term).map(g=>g.score))}
-  function termGeneral(list,term){const avgs=subjects.map(s=>subjectAverage(list,s.key,term)).filter(x=>x!==null);return avg(avgs)}
+  function subjectAverage(list,key,semester){return avg(list.filter(g=>g.subject===key&&g.semester===semester).map(g=>g.score))}
+  function semesterGeneral(list,semester){const avgs=subjects.map(s=>subjectAverage(list,s.key,semester)).filter(x=>x!==null);return avg(avgs)}
   function renderNotes(){
-    const list=grades();const general=termGeneral(list,selectedTerm);
-    content.innerHTML=`<div class="section-head"><div><h2>Mes notes</h2><p>Une matière, une note sur 20. Aucun numéro de devoir, aucun coefficient.</p></div></div><div class="term-tabs"><button class="term-btn ${selectedTerm===1?'active':''}" data-term="1">Trimestre 1</button><button class="term-btn ${selectedTerm===2?'active':''}" data-term="2">Trimestre 2</button><button class="term-btn ${selectedTerm===3?'active':''}" data-term="3">Trimestre 3</button><button class="term-btn ${selectedTerm===4?'active':''}" data-term="4">Moyenne annuelle</button></div>${selectedTerm===4?renderAnnualGrades(list):`<div class="grade-summary"><div><span>Moyenne générale · trimestre ${selectedTerm}</span><strong>${fmt(general)}${general===null?'':' /20'}</strong></div><span>${list.filter(g=>g.term===selectedTerm).length} note(s)</span></div><div class="grade-list">${subjects.map(s=>{const own=list.filter(g=>g.term===selectedTerm&&g.subject===s.key),a=subjectAverage(list,s.key,selectedTerm);return `<div class="grade-row"><div class="grade-subject"><span class="subject-icon">${subjectIcon(s.key)}</span><strong>${s.name}</strong></div><div class="grade-chips">${own.length?own.map(g=>`<span class="grade-chip">${fmt(g.score)}<button aria-label="Supprimer" data-delete-grade="${g.id}">×</button></span>`).join(''):'<span style="color:#8b9aa5;font-size:11px">Aucune note</span>'}</div><div class="grade-add"><input type="number" min="0" max="20" step="0.25" placeholder="/20" data-grade-input="${s.key}"><button class="tiny-btn" data-add-grade="${s.key}">+</button></div><div class="grade-average">${a===null?'—':fmt(a)+'/20'}</div></div>`}).join('')}</div>`}`;
-    content.querySelectorAll('[data-term]').forEach(b=>b.addEventListener('click',()=>{selectedTerm=Number(b.dataset.term);renderNotes()}));
+    const list=grades();const general=semesterGeneral(list,selectedSemester);
+    content.innerHTML=`<div class="section-head"><div><h2>Mes notes</h2><p>Une matière, une note sur 20. Aucun numéro de devoir, aucun coefficient.</p></div></div><div class="term-tabs"><button class="term-btn ${selectedSemester===1?'active':''}" data-semester="1">Semestre 1 · jusqu’au 15 janvier</button><button class="term-btn ${selectedSemester===2?'active':''}" data-semester="2">Semestre 2 · dès le 16 janvier</button><button class="term-btn ${selectedSemester===3?'active':''}" data-semester="3">Moyenne annuelle</button></div>${selectedSemester===3?renderAnnualGrades(list):`<div class="grade-summary"><div><span>Moyenne générale · semestre ${selectedSemester}</span><strong>${fmt(general)}${general===null?'':' /20'}</strong></div><span>${list.filter(g=>g.semester===selectedSemester).length} note(s)</span></div><div class="grade-list">${subjects.map(s=>{const own=list.filter(g=>g.semester===selectedSemester&&g.subject===s.key),a=subjectAverage(list,s.key,selectedSemester);return `<div class="grade-row"><div class="grade-subject"><span class="subject-icon">${subjectIcon(s.key)}</span><strong>${s.name}</strong></div><div class="grade-chips">${own.length?own.map(g=>`<span class="grade-chip">${fmt(g.score)}<button aria-label="Supprimer" data-delete-grade="${g.id}">×</button></span>`).join(''):'<span style="color:#8b9aa5;font-size:11px">Aucune note</span>'}</div><div class="grade-add"><input type="number" min="0" max="20" step="0.25" placeholder="/20" data-grade-input="${s.key}"><button class="tiny-btn" data-add-grade="${s.key}">+</button></div><div class="grade-average">${a===null?'—':fmt(a)+'/20'}</div></div>`}).join('')}</div>`}`;
+    content.querySelectorAll('[data-semester]').forEach(b=>b.addEventListener('click',()=>{selectedSemester=Number(b.dataset.semester);renderNotes()}));
     content.querySelectorAll('[data-add-grade]').forEach(b=>b.addEventListener('click',()=>addGrade(b.dataset.addGrade)));
     content.querySelectorAll('[data-grade-input]').forEach(inp=>inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addGrade(inp.dataset.gradeInput)}}));
     content.querySelectorAll('[data-delete-grade]').forEach(b=>b.addEventListener('click',()=>{const next=grades().filter(g=>g.id!==b.dataset.deleteGrade);saveGrades(next);renderNotes()}));
   }
-  function addGrade(subject){const inp=content.querySelector(`[data-grade-input="${subject}"]`);const score=Number(inp.value);if(!Number.isFinite(score)||score<0||score>20){toast('Entre une note comprise entre 0 et 20.');return}const list=grades();list.push({id:crypto.randomUUID(),subject,term:selectedTerm,score});saveGrades(list);renderNotes()}
+  function addGrade(subject){const inp=content.querySelector(`[data-grade-input="${subject}"]`);const score=Number(inp.value);if(!Number.isFinite(score)||score<0||score>20){toast('Entre une note comprise entre 0 et 20.');return}const list=grades();list.push({id:crypto.randomUUID(),subject,term:selectedSemester,semester:selectedSemester,score});saveGrades(list);renderNotes()}
   function renderAnnualGrades(list){
-    const terms=[1,2,3].map(t=>termGeneral(list,t));const ready=terms.every(x=>x!==null);const annual=ready?avg(terms):avg(terms.filter(x=>x!==null));
-    return `<div class="grade-summary"><div><span>${ready?'Moyenne annuelle des 3 trimestres':'Moyenne annuelle provisoire'}</span><strong>${fmt(annual)}${annual===null?'':' /20'}</strong></div><span>${ready?'3 trimestres renseignés':'Calcul final dès que les 3 trimestres ont des notes'}</span></div><table class="annual-table"><thead><tr><th>Matière</th><th>T1</th><th>T2</th><th>T3</th><th>Année</th></tr></thead><tbody>${subjects.map(s=>{const vals=[1,2,3].map(t=>subjectAverage(list,s.key,t));const av=vals.every(x=>x===null)?null:avg(vals.filter(x=>x!==null));return `<tr><td><b>${s.name}</b></td><td>${fmt(vals[0])}</td><td>${fmt(vals[1])}</td><td>${fmt(vals[2])}</td><td>${fmt(av)}</td></tr>`}).join('')}</tbody></table>`;
+    const semesters=[1,2].map(s=>semesterGeneral(list,s));const ready=semesters.every(x=>x!==null);const annual=ready?avg(semesters):avg(semesters.filter(x=>x!==null));
+    return `<div class="grade-summary"><div><span>${ready?'Moyenne annuelle des 2 semestres':'Moyenne annuelle provisoire'}</span><strong>${fmt(annual)}${annual===null?'':' /20'}</strong></div><span>${ready?'2 semestres renseignés':'Calcul sur les semestres actuellement renseignés'}</span></div><table class="annual-table"><thead><tr><th>Matière</th><th>S1</th><th>S2</th><th>Année</th></tr></thead><tbody>${subjects.map(s=>{const vals=[1,2].map(t=>subjectAverage(list,s.key,t));const av=vals.every(x=>x===null)?null:avg(vals.filter(x=>x!==null));return `<tr><td><b>${s.name}</b></td><td>${fmt(vals[0])}</td><td>${fmt(vals[1])}</td><td>${fmt(av)}</td></tr>`}).join('')}</tbody></table>`;
   }
 
   function toast(msg){const old=document.querySelector('.toast');old?.remove();const el=document.createElement('div');el.className='toast';el.textContent=msg;document.body.appendChild(el);setTimeout(()=>el.remove(),3200)}
