@@ -28,6 +28,9 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
 
 .lesson-links{display:grid;gap:10px;margin-top:18px}
 .lesson-links .lesson-open{text-align:left;width:100%;border:0;cursor:pointer}
+.annual-overview{display:block;background:linear-gradient(135deg,#fff,#eaf7ff);border:1px solid #cfe8f5;border-radius:20px;padding:17px 20px;margin:0 0 16px;box-shadow:0 6px 18px rgba(7,55,99,.05)}
+.annual-overview-head{display:flex;align-items:center;justify-content:space-between;gap:14px}.annual-overview-head strong{display:block;color:var(--navy);font-size:16px}.annual-overview-head small{display:block;color:var(--muted);font-size:12px;margin-top:3px}.annual-overview-number{color:var(--blue);font-size:32px;font-weight:900;line-height:1;white-space:nowrap}.annual-overview .progress-track{margin-top:11px;height:12px}.nav-card .annual-nav-value{color:var(--blue);font-size:11px;font-weight:800;line-height:1.35}.annual-nav-track{display:block;background:#d8e8f3;height:5px;border-radius:99px;overflow:hidden;margin-top:5px}.annual-nav-track>span{display:block;height:100%;background:var(--blue2);border-radius:99px}.annual-overview.compact .annual-overview-number{font-size:27px}
+@media(max-width:820px){.annual-overview{padding:14px 15px}.annual-overview-head strong{font-size:14px}.annual-overview-number{font-size:28px}}
 </style>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 
@@ -58,7 +61,7 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
         <button class="nav-card active" data-view="planning"><span class="nav-icon" data-menu-icon="planning"></span><span><strong>Planning</strong><small>Semaine en cours</small></span></button>
         <button class="nav-card" data-view="matieres"><span class="nav-icon" data-menu-icon="matieres"></span><span><strong>Mes matières</strong><small>Cours et unités</small></span></button>
         <a class="nav-card" href="./memo-maths.html" target="_blank" rel="noopener" style="text-decoration:none"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none"><rect x="7" y="7" width="50" height="50" rx="13" fill="#eaf7ff" stroke="#75bfe5"/><path d="M43 18H22l11 14-11 14h21" stroke="#0f5f9c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><strong>Mémo Maths</strong><small>Les essentiels du collège</small></span></a>
-        <button class="nav-card" data-view="progression"><span class="nav-icon" data-menu-icon="progression"></span><span><strong>Ma progression annuelle</strong><small>Avancement par matière</small></span></button>
+        <button class="nav-card" data-view="progression"><span class="nav-icon" data-menu-icon="progression"></span><span><strong>Ma progression annuelle</strong><small class="annual-nav-value" id="annualNavValue">Calcul en cours…</small><span class="annual-nav-track" aria-hidden="true"><span id="annualNavTrack"></span></span></span></button>
         <button class="nav-card" data-view="notes"><span class="nav-icon" data-menu-icon="notes"></span><span><strong>Mes notes</strong><small>Trimestres et moyenne</small></span></button>
       </nav>
       <div class="year-box">
@@ -317,10 +320,12 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
     const keys=Object.keys(liveWeeks).map(Number);
     const idx=keys.indexOf(viewedWeek);
     const allDone=[48,49,50,51].every(w=>weekStats(w).complete);
+    const annual=updateAnnualNav();
     content.innerHTML=`
+      ${annualOverview(annual,true)}
       <section class="hero-week">
         <div><p class="eyebrow" style="color:#bfeaff">${viewedWeek===active?'Semaine active':'Consultation'}</p><h2>${info.label}</h2><p>${viewedWeek===active?'Dès que toutes les séances sont cochées, la semaine suivante s’affiche automatiquement.':'Tu peux revenir sur cette semaine et corriger une coche si besoin.'}</p></div>
-        <div class="week-progress"><strong><span>Progression</span><span>${stats.pct}%</span></strong><div class="meter"><span style="width:${stats.pct}%"></span></div><div class="complete-note">${stats.done} / ${stats.total} séances terminées${allDone?' · période terminée':''}</div></div>
+        <div class="week-progress"><strong><span>Progression de la semaine</span><span>${stats.pct}%</span></strong><div class="meter"><span style="width:${stats.pct}%"></span></div><div class="complete-note">${stats.done} / ${stats.total} séances terminées${allDone?' · période terminée':''}</div></div>
       </section>
       <div class="planning-tools">
         <div class="week-nav"><button class="week-btn" id="prevWeek" ${idx<=0?'disabled':''}>← Semaine précédente</button><button class="week-btn" id="activeWeekBtn">Semaine active : S${active}</button><button class="week-btn" id="nextWeek" ${idx>=keys.length-1?'disabled':''}>Semaine suivante →</button></div>
@@ -370,11 +375,32 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
     Object.keys(liveWeeks).map(Number).forEach(w=>{const saved=loadWeekProgress(w);liveWeeks[w].groups.forEach((g,d)=>g.items.forEach((item,i)=>{if(!saved[`${d}-${i}`])return;const key=item[0];if(counts[key]!==undefined)counts[key]+=taskWeight(item[2]);else if(key==='histoire')counts.histoire+=taskWeight(item[2])}))});
     return counts;
   }
-  function renderProgression(){
+  function annualProgress(){
     const added=checkedCountsBySubject();
+    const bySubject={};
+    let done=0,total=0;
+    subjects.forEach(s=>{
+      const subjectTotal=annualTotals[s.key];
+      const subjectDone=Math.min(subjectTotal,(baselineDone[s.key]||0)+(added[s.key]||0));
+      bySubject[s.key]={done:subjectDone,total:subjectTotal,pct:subjectTotal?Math.round(subjectDone/subjectTotal*100):0};
+      done+=subjectDone;
+      total+=subjectTotal;
+    });
+    return {done,total,pct:total?Math.round(done/total*100):0,bySubject};
+  }
+  function updateAnnualNav(){
+    const annual=annualProgress();
+    document.querySelector('#annualNavValue').textContent=annual.pct+' % de l’année';
+    document.querySelector('#annualNavTrack').style.width=annual.pct+'%';
+    return annual;
+  }
+  function annualOverview(annual,compact=false){
+    return `<section class="annual-overview${compact?' compact':''}" aria-label="Progression globale de l’année"><div class="annual-overview-head"><div><strong>Progression globale de l’année</strong><small>${annual.done} / ${annual.total} activités terminées · toutes matières</small></div><b class="annual-overview-number">${annual.pct} %</b></div><div class="progress-track" role="progressbar" aria-label="Progression annuelle" aria-valuenow="${annual.pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${annual.pct}%"></span></div></section>`;
+  }
+  function renderProgression(){
+    const annual=updateAnnualNav();
     const cards=subjects.map(s=>{
-      const done=Math.min(annualTotals[s.key],(baselineDone[s.key]||0)+(added[s.key]||0));
-      const pct=Math.round(done/annualTotals[s.key]*100);
+      const {done,pct}=annual.bySubject[s.key];
       const detail=s.key==='physique'?'U1 terminée : 6 cours + devoir 1. Les autres séances suivront les coches du planning.':s.key==='svt'?'10 unités : 30 séances + 5 devoirs, dont les devoirs 6 et 10 en ligne.':'Mise à jour automatique avec les cases cochées du planning.';
       return `<article class="progress-card"><div class="progress-card-head"><span class="subject-icon">${subjectIcon(s.key)}</span><div><strong>${s.name}</strong><span>${done} / ${annualTotals[s.key]} activités comptabilisées</span></div><b class="progress-number">${pct}%</b></div><div class="progress-track"><span style="width:${pct}%"></span></div><div class="progress-foot">${detail}</div></article>`;
     }).join('');
@@ -387,7 +413,7 @@ button,input,select{font:inherit}.app-shell{min-height:100vh;display:grid;grid-t
       }).join('');
       return `<details class="archive-plans"><summary><strong>${heading}</strong> · ${annualTotals[key]} activités sur 10 unités — voir les séances et devoirs</summary><table class="annual-table"><thead><tr><th>Unité</th><th>Séances de cours</th><th>Devoir</th><th>État confirmé</th></tr></thead><tbody>${rows}</tbody></table></details>`;
     }).join('');
-    content.innerHTML=`<div class="section-head"><div><h2>Ma progression annuelle</h2><p>Les activités déjà achevées avant ces plannings sont prises en compte. Les nouvelles cases cochées font évoluer la progression.</p></div></div><div class="progress-grid">${cards}</div><section class="archive-plans"><div class="section-head"><div><h2>Programme SVT et physique-chimie</h2><p>Détail des 10 unités et de leurs évaluations, devoirs communs comptés une seule fois.</p></div></div>${scienceDetails}</section>`;
+    content.innerHTML=`${annualOverview(annual)}<div class="section-head"><div><h2>Ma progression annuelle</h2><p>Les activités déjà achevées avant ces plannings sont prises en compte. Les nouvelles cases cochées font évoluer la progression.</p></div></div><div class="progress-grid">${cards}</div><section class="archive-plans"><div class="section-head"><div><h2>Programme SVT et physique-chimie</h2><p>Détail des 10 unités et de leurs évaluations, devoirs communs comptés une seule fois.</p></div></div>${scienceDetails}</section>`;
   }
   function gradeKey(){return `${STORAGE_PREFIX}-grades`}
   function grades(){return loadJSON(gradeKey(),[])}
